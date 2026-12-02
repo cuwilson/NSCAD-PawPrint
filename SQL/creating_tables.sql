@@ -18,15 +18,8 @@ DROP TABLE IF EXISTS owners;
 DROP TABLE IF EXISTS foods;
 DROP TABLE IF EXISTS reminder_types;
 DROP TABLE IF EXISTS care_record_types;
-DROP TABLE IF EXISTS security_questions;
+DROP TABLE IF EXISTS security_questions; --legacy table. Keep line if running on pre-existing database that might have it still
 
--- -----------------------------------------------------
--- Table security_questions
--- -----------------------------------------------------
-CREATE TABLE security_questions (
-    security_question_id SERIAL PRIMARY KEY,
-    question_text TEXT NOT NULL
-);
 
 -- -----------------------------------------------------
 -- Table owners
