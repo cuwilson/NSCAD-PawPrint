@@ -8,15 +8,16 @@ The goal is to maintain the database structure and supporting scripts in GitHub 
 
 | File | Purpose |
 |---|---|
-| `creating_tables.sql` | Drops existing PawPrint tables and views, then recreates the application tables and relationships. |
-| `views.sql` | Creates views used by the dashboards and other application features. |
-| `insert_data.sql` | Contains original sample data from the database coursework. Requires updating for Supabase Auth before reuse. |
-| `owner_queries.sql` | Example SQL queries for owner-related data. |
-| `common_joins.sql` | Example queries demonstrating relationships between tables. |
+| `creating_tables.sql` | Drops existing PawPrint tables and views, then recreates the database structure and relationships. |
+| `views.sql` | Creates the six database views with `security_invoker = true`. |
 | `security_policies.sql` | Configures database permissions and Row Level Security policies. |
-| `sample_user.sql` | Creates the Sample User owner profile and two fictional pets after the Supabase Auth account has been created |
-| `auth_trigger.sql` | Automatically crates an owner profie when a new Supabase Auth user registers |
-| `authorization_tests_sql` | Tests whether one authenticated user can access another owner's records |
+| `auth_trigger.sql` | Automatically creates an owner profile when a user registers through Supabase Authentication. |
+| `seed_lookup_data.sql` | Populates shared reminder types, care record types, and foods without creating duplicates. |
+| `sample_user.sql` | Adds Biscuit and Mochi to an existing Auth-linked demonstration account. |
+| `authorization_tests.sql` | Tests whether authenticated users can access another owner's records. |
+| `insert_data_legacy.sql` | Preserves historical sample data. Incompatible with the current authentication schema; do not execute. |
+| `owner_queries.sql` | Example SQL queries for owner-related data. |
+| `common_joins.sql` | Example SQL queries demonstrating relationships between tables. |
 
 ## Database Structure
 
@@ -73,23 +74,26 @@ The Vercel deployment remains protected while this work is completed.
 
 ## Rebuilding the Database
 
-**Warning:** `creating_tables.sql` is intended to reset the PawPrint application tables. Running it against an existing database will permanently delete the affected application data.
+**Warning:** `creating_tables.sql` deletes existing PawPrint application tables and views before recreating them. Running it against an existing database will permanently delete the affected application data.
 
 For a new or intentionally reset Supabase project:
 
-1. Create a Supabase project.
+1. Create a new Supabase project.
 2. Open the Supabase SQL Editor.
-3. Run `creating_tables.sql` to create the tables and relationships.
-4. Run `views.sql` to create the database views.
+3. Run `creating_tables.sql` to create the nine application tables and relationships.
+4. Run `views.sql` to create the six database views.
 5. Run `security_policies.sql` to configure database permissions and Row Level Security policies.
 6. Run `auth_trigger.sql` to enable automatic owner profile creation during registration.
-7. Create the demonstration account through Supabase Authentication.
-8. Run `sample_user.sql` to link the Auth account to an owner record and insert fictional sample pets.
-9. Configure the application's environment variables with the new Supabase project URL and publishable key.
-10. Test login, owner-specific retrieval, appointments, and reminders.
-11. Run `authorization_tests.sql` to verify that users cannot retrieve another owner's records.
+7. Run `seed_lookup_data.sql` to populate the shared reminder types, care record types, and foods.
+8. Configure the application's environment variables with the new Supabase project URL and publishable key.
+9. Create the demonstration account through PawPrint's registration form so the authentication trigger creates its owner profile.
+10. Run `sample_user.sql` to add Biscuit and Mochi to the demonstration account.
+11. Test login, owner-specific retrieval, appointments, and reminders.
+12. Run `authorization_tests.sql` with appropriate test account IDs to verify cross-account access restrictions.
 
-**Note:** This is the intended recovery process. The full setup has not yet been tested against a fresh Supabase project, and additional security verification is still needed before public deployment.
+**Recovery testing:** The table, view, security policy, authentication trigger, and sample data scripts have been tested successfully in a separate Supabase project. Both `seed_lookup_data.sql` and `sample_user.sql` were rerun without creating duplicate records.
+
+**Remaining verification:** The complete rebuild sequence has not yet been repeated from an empty database. Application functionality, unauthorized write operations, and API-level permissions still require additional testing.
 
 ## Sample User Setup
 
@@ -102,26 +106,29 @@ PawPrint includes a fictional Sample User account for testing and demonstrations
 
 ### Setup Instructions
 
-1. Open **Supabase → Authentication → Users**.
-2. Select **Add User → Create New User**.
-3. Create an account using `pawprint.demo@example.com`, or update the email in `sample_user.sql` if using a different address.
-4. Set a unique password and confirm the account.
-5. Open **Supabase → SQL Editor**.
-6. Run `sample_user.sql` to create the PawPrint owner profile and both pets.
-7. Verify that the resulting query returns Biscuit and Mochi.
-8. Open PawPrint and log in using the Supabase Auth account.
+1. Configure PawPrint to connect to the Supabase project using its Project URL and publishable key.
+2. Open PawPrint and navigate to the registration page.
+3. Register using `pawprint.demo@example.com`, or update the email in `sample_user.sql` if using a different address.
+4. Provide a first name, last name, and password that meets the application's requirements.
+5. Verify that the account appears in Supabase Authentication and that the authentication trigger created its owner profile.
+6. Open **Supabase → SQL Editor**.
+7. Run `sample_user.sql` to add Biscuit and Mochi to the existing owner profile.
+8. Verify that the resulting query returns both pets.
+9. Log in to PawPrint using the demonstration account.
 
 ### How It Works
 
-The script retrieves the Auth user's UUID and stores it in `owners.auth_user_id`. The pets are then associated with the newly created owner's numeric `owner_id`.
+When a user registers through PawPrint, the authentication trigger automatically creates an owner profile linked to their Supabase Auth UUID through `owners.auth_user_id`.
 
-The script can be run again without creating duplicate sample pets, although it does not update existing pet information.
+The `sample_user.sql` script finds the existing owner profile using the demonstration account's email address and adds Biscuit and Mochi.
+
+The script can be run again without creating duplicate pets. It does not update existing pet information.
 
 ### Requirements
 
 - The PawPrint database tables must already exist.
 - Required RLS policies and database permissions must be configured.
-- The Sample User must already exist in Supabase Authentication.
+- The Sample User must already exist in Supabase Authentication and have an owner profile linked through owners.auth_user_id.
 - The database must use the updated schema without legacy password and security-answer requirements.
 
 Passwords and authentication secrets are never stored in this script.
@@ -130,10 +137,11 @@ See [`sample_user.sql`](sample_user.sql) for the complete setup SQL.
 
 ## Future Improvements
 
-- Complete RLS configuration for all applicable tables.
-- Record database privileges and security policies in `security_policies.sql`.
-- Replace legacy inserts in `insert_data.sql` with Auth-compatible sample data.
-- Remove plaintext password and security-answer columns from the live database after completing migration.
-- Test the entire database recovery process using a separate Supabase project.
+- Complete authorization testing for database insert, update, and delete operations.
+- Review database grants and permissions, including access to views.
+- Remove legacy plaintext password and security-answer columns from the original database.
+- Migrate useful historical sample appointments, medical records, and food logs into an Auth-compatible demonstration script.
+- Verify password recovery and email confirmation workflows.
+- Test the complete database rebuild process from start to finish and verify application functionality.
 
 This documentation will be updated as the application's architecture and security features evolve.

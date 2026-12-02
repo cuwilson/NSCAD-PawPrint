@@ -1,3 +1,15 @@
+-- -----------------------------------------------------
+-- LEGACY SAMPLE DATA - DO NOT EXECUTE
+-- -----------------------------------------------------
+-- Historical sample data from the original database.
+-- This script is incompatible with the current
+-- Supabase Authentication schema.
+--
+-- Replacement scripts:
+--   seed_lookup_data.sql - Shared lookup values
+--   sample_user.sql      - Demonstration owner and pets
+-- -----------------------------------------------------
+
 -- Insert sample reminder types
 INSERT INTO reminder_types (type_name)
 VALUES
