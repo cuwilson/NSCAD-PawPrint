@@ -287,4 +287,30 @@ FOR SELECT
 TO authenticated
 USING (true);
 
+
+-- -----------------------------------------------------
+-- Database View Permissions
+-- -----------------------------------------------------
+-- Views are read-only for authenticated users.
+-- Anonymous users cannot access them.
+-- All views use security_invoker = true.
+
+REVOKE ALL ON
+    public.current_pet_foods,
+    public.owner_dashboard_stats,
+    public.owner_pet_summary,
+    public.pet_medical_history,
+    public.upcoming_appointments,
+    public.upcoming_reminders
+FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT ON
+    public.current_pet_foods,
+    public.owner_dashboard_stats,
+    public.owner_pet_summary,
+    public.pet_medical_history,
+    public.upcoming_appointments,
+    public.upcoming_reminders
+TO authenticated;
+
 COMMIT;

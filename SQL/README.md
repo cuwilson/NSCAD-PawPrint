@@ -14,7 +14,7 @@ The goal is to maintain the database structure and supporting scripts in GitHub 
 | `auth_trigger.sql` | Automatically creates an owner profile when a user registers through Supabase Authentication. |
 | `seed_lookup_data.sql` | Populates shared reminder types, care record types, and foods without creating duplicates. |
 | `sample_user.sql` | Adds Biscuit and Mochi to an existing Auth-linked demonstration account. |
-| `authorization_tests.sql` | Tests whether authenticated users can access another owner's records. |
+| `authorization_tests.sql` | Contains reusable SQL tests for cross-account access, unauthorized modifications, and database permissions. |
 | `insert_data_legacy.sql` | Preserves historical sample data. Incompatible with the current authentication schema; do not execute. |
 | `owner_queries.sql` | Example SQL queries for owner-related data. |
 | `common_joins.sql` | Example SQL queries demonstrating relationships between tables. |
@@ -58,13 +58,21 @@ The policies and permissions are documented in `security_policies.sql`.
 
 ### Authorization Testing
 
-Cross-account authorization tests verify that users cannot retrieve records belonging to another owner.
+The `authorization_tests.sql` script contains queries for verifying database permissions and Row Level Security (RLS).
 
-The tests simulate a different authenticated user and attempt to access another account's pets, appointments, and reminders.
+The tests cover:
 
-All three read-access tests returned zero records, confirming that the tested RLS policies restricted access appropriately.
+- **Cross-account access:** Verifies that users cannot read another owner's pets, appointments, or reminders.
+- **Unauthorized modifications:** Tests whether users can insert, update, or delete records belonging to another owner.
+- **Anonymous access:** Checks SELECT permissions for unauthenticated users.
+- **View permissions:** Verifies that database views are accessible only to authenticated users with SELECT permissions.
+- **Owner profile permissions:** Checks column-level SELECT permissions on the `owners` table.
 
-The test queries are documented in `authorization_tests.sql`.
+Run each test separately in the Supabase SQL Editor against a test database. Tests requiring authentication must use a valid test user's UUID and pet IDs belonging to another owner.
+
+Write tests use transactions with `ROLLBACK` to prevent permanent changes. Unauthorized INSERT operations are expected to produce RLS errors.
+
+These tests validate database-level authorization. API-level authorization requires separate testing.
 
 ### Remaining Security Work
 
