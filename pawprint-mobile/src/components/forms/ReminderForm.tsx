@@ -1,11 +1,17 @@
+
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { supabase } from "@/lib/supabase";
 import FormField from "@/components/small-elements/FormField";
 import FormDropdown from "@/components/small-elements/FormDropdown";
+import { getOwnerPets } from "@/services/petService";
+import {
+    createReminder,
+    getReminderDetails,
+    updateReminder,
+} from "@/services/reminderService";
 import { colors } from "@/styles/colors";
 import { scale } from "@/styles/sizes";
-import { createReminder } from "@/services/reminderService";
 import {
     isRequired,
     isValidLength,
@@ -15,10 +21,11 @@ import {
 type ReminderFormProps = {
     ownerId: number;
     petId?: number;
+    reminderId?: number;
     onSuccess: () => void;
 };
 
-type Pet = {
+type PetOption = {
     pet_id: number;
     name: string;
 };
@@ -30,53 +37,129 @@ type ReminderType = {
 
 export default function ReminderForm({
     ownerId,
-    petId: defaultPetId,
+    petId,
+    reminderId,
     onSuccess,
 }: ReminderFormProps) {
-    const [pets, setPets] = useState<Pet[]>([]);
+    const [pets, setPets] = useState<PetOption[]>([]);
     const [reminderTypes, setReminderTypes] = useState<ReminderType[]>([]);
 
-    const [petId, setPetId] = useState<number | string | null>(
-        defaultPetId ?? null
-    );
-    const [reminderTypeId, setReminderTypeId] = useState<number | string | null>(null);
+    const [selectedPetId, setSelectedPetId] =
+        useState<number | string | null>(null);
+    const [reminderTypeId, setReminderTypeId] =
+        useState<number | string | null>(null);
+
     const [title, setTitle] = useState("");
     const [dueDate, setDueDate] = useState("");
     const [message, setMessage] = useState("");
 
-    useEffect(() => {
-        async function loadFormData() {
-            // Only show pets owned by the logged-in user
-            const { data: petData } = await supabase
-                .from("pets")
-                .select("pet_id, name")
-                .eq("owner_id", ownerId)
-                .order("name");
+    const [isLoading, setIsLoading] = useState(
+        reminderId != null
+    );
+    const [isSaving, setIsSaving] = useState(false);
 
-            // Reminder types come from the database
-            const { data: typeData } = await supabase
+    const isEditing = reminderId != null;
+
+    // Pet dashboard: use the current pet.
+    // Main dashboard: use the dropdown selection.
+    const reminderPetId = petId ?? selectedPetId;
+
+    // Load pets only when the dropdown is needed.
+    useEffect(() => {
+        if (petId != null) return;
+
+        async function loadPets() {
+            try {
+                const data = await getOwnerPets(ownerId);
+                setPets(data);
+            } catch (error) {
+                setMessage("Unable to load pets.");
+            }
+        }
+
+        loadPets();
+    }, [ownerId, petId]);
+
+    // Load reminder types for both Add and Edit.
+    useEffect(() => {
+        async function loadReminderTypes() {
+            const { data, error } = await supabase
                 .from("reminder_types")
                 .select("reminder_type_id, type_name")
                 .order("type_name");
 
-            console.log("ownerId in ReminderForm:", ownerId);
-            console.log("petData:", petData);
-            console.log("typeData:", typeData);
+            if (error) {
+                setMessage("Unable to load reminder types.");
+                return;
+            }
 
-            setPets(petData ?? []);
-            setReminderTypes(typeData ?? []);
+            setReminderTypes(data ?? []);
         }
 
-        if (ownerId) {
-            loadFormData();
-        }
-    }, [ownerId]);
+        loadReminderTypes();
+    }, []);
 
+    // Populate the form when editing an existing reminder.
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadExistingReminder() {
+            if (reminderId == null) {
+                setSelectedPetId(null);
+                setReminderTypeId(null);
+                setTitle("");
+                setDueDate("");
+                setMessage("");
+                setIsLoading(false);
+                return;
+            }
+
+            setIsLoading(true);
+            setMessage("");
+
+            try {
+                const reminder = await getReminderDetails(reminderId);
+
+                if (cancelled) return;
+
+                // On a pet dashboard, the reminder must belong
+                // to the pet currently being viewed.
+                if (petId != null && reminder.pet_id !== petId) {
+                    setMessage("This reminder does not belong to this pet.");
+                    return;
+                }
+
+                setSelectedPetId(reminder.pet_id);
+                setReminderTypeId(reminder.reminder_type_id);
+                setTitle(reminder.reminder_title);
+                setDueDate(reminder.due_date ?? "");
+            } catch (error) {
+                if (!cancelled) {
+                    setMessage(
+                        error instanceof Error
+                            ? error.message
+                            : "Unable to load reminder details."
+                    );
+                }
+            } finally {
+                if (!cancelled) {
+                    setIsLoading(false);
+                }
+            }
+        }
+
+        loadExistingReminder();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [reminderId, petId]);
 
     async function saveReminder() {
+        if (isSaving || isLoading) return;
 
         if (
-            !petId ||
+            !reminderPetId ||
             !reminderTypeId ||
             !isRequired(title)
         ) {
@@ -89,49 +172,63 @@ export default function ReminderForm({
             return;
         }
 
-        // Due date is optional, but must be valid if provided.
+        // Due date is optional.
         if (dueDate.trim() && !isValidDate(dueDate.trim())) {
             setMessage("Please enter a valid date (YYYY-MM-DD).");
             return;
         }
 
+        setIsSaving(true);
+        setMessage("");
+
+        const reminderData = {
+            petId: Number(reminderPetId),
+            reminderTypeId: Number(reminderTypeId),
+            title: title.trim(),
+            dueDate: dueDate.trim() || null,
+        };
 
         try {
-            await createReminder({
-                petId: Number(petId),
-                reminderTypeId: Number(reminderTypeId),
-                title: title.trim(),
-                dueDate: dueDate.trim() || null,
-            });
+            if (reminderId != null) {
+                await updateReminder(reminderId, reminderData);
+            } else {
+                await createReminder(reminderData);
+            }
 
             onSuccess();
         } catch (error) {
             setMessage(
                 error instanceof Error
                     ? error.message
-                    : "Unable to create reminder."
+                    : "Unable to save reminder."
             );
+        } finally {
+            setIsSaving(false);
         }
     }
 
+    if (isLoading) {
+        return <Text style={styles.message}>Loading reminder...</Text>;
+    }
 
     return (
         <>
-            {!defaultPetId ? (
+            {/* Only show pet selection on the main dashboard. */}
+            {petId == null ? (
                 <FormDropdown
-                    label="Pet"
-                    selectedValue={petId}
+                    label="Pet *"
+                    selectedValue={selectedPetId}
                     placeholder="Choose a pet"
                     options={pets.map((pet) => ({
                         label: pet.name,
                         value: pet.pet_id,
                     }))}
-                    onValueChange={setPetId}
+                    onValueChange={setSelectedPetId}
                 />
             ) : null}
 
             <FormDropdown
-                label="Reminder Type"
+                label="Reminder Type *"
                 selectedValue={reminderTypeId}
                 placeholder="Choose a reminder type"
                 options={reminderTypes.map((type) => ({
@@ -142,7 +239,7 @@ export default function ReminderForm({
             />
 
             <FormField
-                label="Reminder Title"
+                label="Reminder Title *"
                 value={title}
                 onChangeText={setTitle}
                 placeholder="Example: Give flea medication"
@@ -155,11 +252,23 @@ export default function ReminderForm({
                 placeholder="YYYY-MM-DD"
             />
 
-            <Pressable style={styles.button} onPress={saveReminder}>
-                <Text style={styles.buttonText}>Save Reminder</Text>
+            <Pressable
+                style={styles.button}
+                onPress={saveReminder}
+                disabled={isSaving || Boolean(message && isEditing && !title)}
+            >
+                <Text style={styles.buttonText}>
+                    {isSaving
+                        ? "Saving..."
+                        : isEditing
+                            ? "Save Changes"
+                            : "Save Reminder"}
+                </Text>
             </Pressable>
 
-            {message ? <Text style={styles.message}>{message}</Text> : null}
+            {message ? (
+                <Text style={styles.message}>{message}</Text>
+            ) : null}
         </>
     );
 }

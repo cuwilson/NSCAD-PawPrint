@@ -8,7 +8,11 @@ import PawPrintBanner from "@/components/PawPrintBanner";
 import DashboardSection from "@/components/dashboard/DashboardSection";
 import AddEditPanel from "@/components/overlays/AddEditPanel";
 import ReminderForm from "@/components/forms/ReminderForm";
+import ReminderDetails from "@/components/dashboard/ReminderDetails";
 import AppointmentForm from "@/components/forms/AppointmentForm";
+import AppointmentDetails from "@/components/dashboard/AppointmentDetails";
+import DashboardItemRow from "@/components/dashboard/DashboardItemRow";
+
 import {
   completeReminder as completeReminderService,
   deleteReminder as deleteReminderService,
@@ -186,6 +190,7 @@ export default function DashboardScreen() {
     }
   }
 
+
   function renderDashboardItem(
     item: DashboardItem,
     panelType: "appointmentDetails" | "reminderDetails"
@@ -193,42 +198,27 @@ export default function DashboardScreen() {
     const isReminder = panelType === "reminderDetails";
 
     return (
-      <Pressable
+      <DashboardItemRow
         key={item.id}
-        style={globalStyles.dashboardBulletRow}
+        label={item.label}
+        date={item.date}
         onPress={() => {
-          if (panelType === "appointmentDetails") {
-            openAppointmentDetails(item);
-          } else {
+          if (isReminder) {
             setSelectedItem(item);
-            setActivePanel(panelType);
+            setActivePanel("reminderDetails");
+          } else {
+            openAppointmentDetails(item);
           }
         }}
-
-      >
-        <Text style={globalStyles.bullet}>•</Text>
-
-        <View style={styles.itemContent}>
-          <View style={globalStyles.itemText}>
-            <Text style={globalStyles.cardText}>{item.label}</Text>
-
-            {item.date ? (
-              <Text style={globalStyles.dashboardItemDate}>{item.date}</Text>
-            ) : null}
-          </View>
-
-          {isReminder ? (
-            <Pressable
-              style={globalStyles.completeButton}
-              onPress={() => completeReminder(item.id)}
-            >
-              <Text style={globalStyles.smallButtonText}>Done</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </Pressable>
+        onComplete={
+          isReminder
+            ? () => completeReminder(item.id)
+            : undefined
+        }
+      />
     );
   }
+
 
   return (
     <View style={globalStyles.screen}>
@@ -275,7 +265,10 @@ export default function DashboardScreen() {
 
         <DashboardSection
           title="Reminders"
-          onAddPress={() => setActivePanel("reminder")}
+          onAddPress={() => {
+            setSelectedItem(null);
+            setActivePanel("reminder");
+          }}
         >
           {reminders.map((item) =>
             renderDashboardItem(item, "reminderDetails")
@@ -364,53 +357,49 @@ export default function DashboardScreen() {
       </ScrollView>
 
 
+
+
       <AddEditPanel
         visible={activePanel === "reminderDetails"}
         title="Reminder Details"
-        onClose={() => setActivePanel(null)}
+        onClose={() => {
+          setActivePanel(null);
+          setSelectedItem(null);
+        }}
       >
         {selectedItem ? (
-          <>
-            <Text style={styles.appointmentTitle}>
-              {selectedItem.title}
-            </Text>
-
-            <Text style={styles.appointmentPet}>
-              🐾 {selectedItem.petName}
-            </Text>
-
-            <View style={styles.appointmentDateBox}>
-              <Text style={styles.appointmentDateText}>
-                📅 Due: {selectedItem.date || "No due date"}
-              </Text>
-            </View>
-
-            <View style={styles.reminderActions}>
-              <Pressable
-                style={styles.editButton}
-                onPress={() => setActivePanel("reminder")}
-              >
-                <Text style={styles.smallButtonText}>Edit</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.completeDetailsButton}
-                onPress={() => completeReminder(selectedItem.id)}
-              >
-                <Text style={globalStyles.smallButtonText}>Complete</Text>
-              </Pressable>
-
-              <Pressable
-                style={globalStyles.deleteButton}
-                onPress={() => deleteReminder(selectedItem.id)}
-              >
-                <Text style={globalStyles.deleteButtonText}>Delete</Text>
-              </Pressable>
-            </View>
-          </>
+          <ReminderDetails
+            title={selectedItem.title}
+            petName={selectedItem.petName}
+            dueDate={selectedItem.date}
+            onEdit={() => setActivePanel("reminder")}
+            onComplete={() => completeReminder(selectedItem.id)}
+            onDelete={() => deleteReminder(selectedItem.id)}
+          />
         ) : null}
       </AddEditPanel>
 
+
+      <AddEditPanel
+        visible={activePanel === "reminder"}
+        title={selectedItem ? "Edit Reminder" : "Add Reminder"}
+        onClose={() => {
+          setActivePanel(null);
+          setSelectedItem(null);
+        }}
+      >
+        {ownerIdNumber ? (
+          <ReminderForm
+            ownerId={ownerIdNumber}
+            reminderId={selectedItem?.id}
+            onSuccess={() => {
+              setActivePanel(null);
+              setSelectedItem(null);
+              loadDashboardData();
+            }}
+          />
+        ) : null}
+      </AddEditPanel>
 
 
 
@@ -418,54 +407,17 @@ export default function DashboardScreen() {
       <AddEditPanel
         visible={activePanel === "appointmentDetails"}
         title="Appointment Details"
-        onClose={() => setActivePanel(null)}
+        onClose={() => {
+          setActivePanel(null);
+          setSelectedItem(null);
+        }}
       >
-        {!appointmentDetails ? (
-          <Text style={styles.cardText}>
-            Loading appointment details...
-          </Text>
-        ) : (
-          <>
-            <Text style={styles.appointmentTitle}>
-              {appointmentDetails.appointment_title}
-            </Text>
-
-            <Text style={styles.appointmentPet}>
-              🐾 {selectedItem?.petName}
-            </Text>
-
-            <View style={styles.appointmentDateBox}>
-              <Text style={styles.appointmentDateText}>
-                📅 {appointmentDetails.appointment_date
-                  .slice(0, 10)}
-              </Text>
-              <Text style={styles.appointmentDateText}>
-                🕒 {appointmentDetails.appointment_date
-                  .slice(11, 16)}
-              </Text>
-            </View>
-
-            <Text style={styles.appointmentLabel}>PROVIDER</Text>
-            <Text style={styles.appointmentValue}>
-              {appointmentDetails.provider_name || "Not specified"}
-            </Text>
-
-            <Text style={styles.appointmentLabel}>LOCATION</Text>
-            <Text style={styles.appointmentValue}>
-              {appointmentDetails.location || "Not specified"}
-            </Text>
-
-            <Text style={styles.appointmentLabel}>NOTES</Text>
-            <Text style={styles.appointmentValue}>
-              {appointmentDetails.notes || "None"}
-            </Text>
-
-            <Text style={styles.appointmentStatus}>
-              Status: {appointmentDetails.status}
-            </Text>
-          </>
-        )}
+        <AppointmentDetails
+          details={appointmentDetails}
+          petName={selectedItem?.petName}
+        />
       </AddEditPanel>
+
 
 
 
@@ -486,21 +438,6 @@ export default function DashboardScreen() {
       </AddEditPanel>
 
 
-      <AddEditPanel
-        visible={activePanel === "reminder"}
-        title="Add Reminder"
-        onClose={() => setActivePanel(null)}
-      >
-        {ownerIdNumber ? (
-          <ReminderForm
-            ownerId={ownerIdNumber}
-            onSuccess={() => {
-              setActivePanel(null);
-              loadDashboardData();
-            }}
-          />
-        ) : null}
-      </AddEditPanel>
 
       <AddEditPanel
         visible={activePanel === "pet"}
