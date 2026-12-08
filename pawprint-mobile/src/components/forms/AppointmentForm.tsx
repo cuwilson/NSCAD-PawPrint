@@ -16,6 +16,7 @@ import {
 
 type AppointmentFormProps = {
   ownerId: number;
+  petId?: number;
   onSuccess: () => void;
 };
 
@@ -26,10 +27,13 @@ type PetOption = {
 
 export default function AppointmentForm({
   ownerId,
+  petId,
   onSuccess,
 }: AppointmentFormProps) {
   const [pets, setPets] = useState<PetOption[]>([]);
-  const [petId, setPetId] = useState<number | string | null>(null);
+  const [selectedPetId, setSelectedPetId] =
+    useState<number | string | null>(null);
+
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
@@ -39,8 +43,14 @@ export default function AppointmentForm({
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Populate the pet dropdown for the current owner.
+  // Use the provided pet ID when opened from a pet dashboard.
+  // Otherwise, use the pet selected from the dropdown.
+  const appointmentPetId = petId ?? selectedPetId;
+
+  // Only load the owner's pets when a dropdown is needed.
   useEffect(() => {
+    if (petId != null) return;
+
     async function loadPets() {
       try {
         const data = await getOwnerPets(ownerId);
@@ -51,12 +61,11 @@ export default function AppointmentForm({
     }
 
     loadPets();
-  }, [ownerId]);
+  }, [ownerId, petId]);
 
   async function saveAppointment() {
-
     if (
-      !petId ||
+      !appointmentPetId ||
       !isRequired(title) ||
       !isRequired(date) ||
       !isRequired(time)
@@ -85,13 +94,12 @@ export default function AppointmentForm({
       return;
     }
 
-
     setIsSaving(true);
     setMessage("");
 
     try {
       await createAppointment({
-        petId: Number(petId),
+        petId: Number(appointmentPetId),
         title: title.trim(),
         appointmentDate: `${date}T${time}:00`,
         providerName: provider.trim() || null,
@@ -113,16 +121,20 @@ export default function AppointmentForm({
 
   return (
     <>
-      <FormDropdown
-        label="Pet *"
-        selectedValue={petId}
-        placeholder="Choose a pet"
-        options={pets.map((pet) => ({
-          label: pet.name,
-          value: pet.pet_id,
-        }))}
-        onValueChange={setPetId}
-      />
+      {/* Main dashboard: choose a pet.
+          Pet dashboard: pet is already selected. */}
+      {petId == null ? (
+        <FormDropdown
+          label="Pet *"
+          selectedValue={selectedPetId}
+          placeholder="Choose a pet"
+          options={pets.map((pet) => ({
+            label: pet.name,
+            value: pet.pet_id,
+          }))}
+          onValueChange={setSelectedPetId}
+        />
+      ) : null}
 
       <FormField
         label="Appointment Title *"

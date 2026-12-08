@@ -1,6 +1,10 @@
 
 import { supabase } from "@/lib/supabase";
 
+// -----------------------------------------------------
+// Complete Reminder
+// -----------------------------------------------------
+
 // Marks an existing reminder as completed.
 export async function completeReminder(reminderId: number) {
   const { error } = await supabase
@@ -14,7 +18,11 @@ export async function completeReminder(reminderId: number) {
 }
 
 
- // Deletes an existing reminder.
+// -----------------------------------------------------
+// Delete Reminder
+// -----------------------------------------------------
+
+// Deletes an existing reminder.
 export async function deleteReminder(reminderId: number) {
   const { error } = await supabase
     .from("reminders")
@@ -27,6 +35,9 @@ export async function deleteReminder(reminderId: number) {
 }
 
 
+// -----------------------------------------------------
+// Get Upcoming Reminders
+// -----------------------------------------------------
 
 // Retrieves upcoming reminders for a specific owner.
 export async function getUpcomingReminders(ownerId: number) {
@@ -44,8 +55,33 @@ export async function getUpcomingReminders(ownerId: number) {
 }
 
 
+// -----------------------------------------------------
+// Get Reminder Details
+// -----------------------------------------------------
 
-type NewReminder = {
+// Retrieves the information needed to edit a reminder.
+export async function getReminderDetails(reminderId: number) {
+  const { data, error } = await supabase
+    .from("reminders")
+    .select(
+      "reminder_id, pet_id, reminder_type_id, reminder_title, due_date"
+    )
+    .eq("reminder_id", reminderId)
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
+
+
+// -----------------------------------------------------
+// Create Reminder
+// -----------------------------------------------------
+
+type ReminderData = {
   petId: number;
   reminderTypeId: number;
   title: string;
@@ -53,7 +89,7 @@ type NewReminder = {
 };
 
 // Creates a new reminder in the database.
-export async function createReminder(reminder: NewReminder) {
+export async function createReminder(reminder: ReminderData) {
   const { error } = await supabase
     .from("reminders")
     .insert({
@@ -69,3 +105,31 @@ export async function createReminder(reminder: NewReminder) {
   }
 }
 
+
+// -----------------------------------------------------
+// Update Reminder
+// -----------------------------------------------------
+
+// Updates an existing reminder without creating a new one.
+export async function updateReminder(
+  reminderId: number,
+  reminder: ReminderData
+) {
+  const { data, error } = await supabase
+    .from("reminders")
+    .update({
+      pet_id: reminder.petId,
+      reminder_type_id: reminder.reminderTypeId,
+      reminder_title: reminder.title,
+      due_date: reminder.dueDate,
+    })
+    .eq("reminder_id", reminderId)
+    .select("reminder_id")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
+}
